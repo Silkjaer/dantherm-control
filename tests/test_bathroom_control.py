@@ -54,7 +54,9 @@ class BathroomControlTests(unittest.TestCase):
 
     def test_own_limit_for_one_bathroom(self):
         runtime = self.make_runtime()
-        runtime.config.configure({"local_normal_level": 3, "bathroom_rh_setpoint": 65, "bathroom_rooms": {"Bad": {"rh_setpoint": 80}}})
+        # No hold time: this test is about the room's own limit (see test_rh_rise_hold.py).
+        runtime.config.configure({"local_normal_level": 3, "bathroom_rh_setpoint": 65, "rh_rise_hold_seconds": 0,
+                                  "bathroom_rooms": {"Bad": {"rh_setpoint": 80}}})
         self.send(runtime, {"Bad": {"humidity": 72}})
         self.assertNotIn("Bad", runtime._bathroom_episodes)   # below its own, higher limit
         self.send(runtime, {"Bad": {"humidity": 83}})
@@ -62,7 +64,7 @@ class BathroomControlTests(unittest.TestCase):
 
     def test_shower_detection_follows_the_settings(self):
         runtime = self.make_runtime()
-        runtime.config.configure({"bathroom_rise_percent": 4, "bathroom_rise_minutes": 10})
+        runtime.config.configure({"bathroom_rise_percent": 4, "bathroom_rise_minutes": 10, "rh_rise_hold_seconds": 0})
         self.send(runtime, {"Bad": {"humidity": 50}})
         self.send(runtime, {"Bad": {"humidity": 55.5}})   # +5.5 %-points, below the old fixed 7
         self.assertIn("Bad", runtime._bathroom_episodes)

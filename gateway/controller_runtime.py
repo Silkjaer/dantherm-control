@@ -686,6 +686,7 @@ class ControllerRuntime:
                 if candidate is not None:
                     candidates.append(candidate)
             elif isinstance(humidity, (int, float)) and name not in dry_rooms:
+                humidity = self._held_humidity(name, float(humidity), now)
                 rh_setpoint = float(values.get("rh_setpoint") or (d["bathroom_rh_setpoint"] if bathroom else d["rh_setpoint"]))
                 rh_hysteresis = float(values.get("rh_hysteresis") or (d["bathroom_rh_hysteresis"] if bathroom else d["rh_hysteresis"]))
                 raw = self._metric_level(
@@ -709,7 +710,7 @@ class ControllerRuntime:
                 continue
             fresh = [(ts, value) for ts, value in history if now - ts <= 600]
             if len(fresh) >= 2:
-                rise = fresh[-1][1] - fresh[0][1]
+                rise = self._held_humidity(name, fresh[-1][1], now) - fresh[0][1]
                 if rise >= 7.0:
                     raw = min(self.config.max_level(), normal + 3 + int((rise - 7.0) // 5.0))
                     priority = str(values.get("priority", "auto"))
@@ -737,7 +738,7 @@ class ControllerRuntime:
         """Dry a bathroom out: start at its maximum level, then step down as RH falls.
 
         An episode starts when RH passes the bathroom setpoint or rises 7 %-points
-        within 10 minutes (a shower). It remembers the peak RH, runs at the maximum
+        within 10 minutes (a shower), and has held there for rh_rise_hold_seconds. It remembers the peak RH, runs at the maximum
         level at the peak and steps down in proportion as RH falls towards the end
         point (setpoint minus hysteresis), where normal ventilation takes over.
         """
@@ -746,17 +747,21 @@ class ControllerRuntime:
         hysteresis = float(values.get("rh_hysteresis") or d["bathroom_rh_hysteresis"])
         top = max(normal, min(self.config.max_level(), int(values.get("max_level") or d["bathroom_max_level"])))
         end = setpoint - hysteresis
+        # Starting and stepping up use the humidity that has held for the hold
+        # time, so a breath on the sensor does not start drying; the end check
+        # uses the latest reading.
+        held = self._held_humidity(name, humidity, now)
         episode = self._bathroom_episodes.get(name)
         if episode is None:
             window = int(d.get("bathroom_rise_minutes", 10)) * 60
             fresh = [value for ts, value in self._room_rh_history.get(name, ()) if now - ts <= window]
-            rising = len(fresh) >= 2 and fresh[-1] - fresh[0] >= float(d.get("bathroom_rise_percent", 7.0))
-            if humidity > setpoint:
-                episode = {"peak": humidity, "end": end, "started": now}
+            rising = len(fresh) >= 2 and held - fresh[0] >= float(d.get("bathroom_rise_percent", 7.0))
+            if held > setpoint:
+                episode = {"peak": held, "end": end, "started": now}
             elif rising:
                 # A shower caught before RH reaches the setpoint ends a little above
                 # where the rise started instead of at the (higher) setpoint end point.
-                episode = {"peak": humidity, "end": min(end, fresh[0] + hysteresis / 2), "started": now}
+                episode = {"peak": held, "end": min(end, fresh[0] + hysteresis / 2), "started": now}
             else:
                 return None
             self._bathroom_episodes[name] = episode
@@ -769,15 +774,34 @@ class ControllerRuntime:
         if episode.get("expired") or (longest and now - episode.get("started", now) > longest):
             episode["expired"] = True
             return None
-        episode["peak"] = max(episode["peak"], humidity)
+        episode["peak"] = max(episode["peak"], held)
         span = max(0.1, episode["peak"] - episode["end"])
-        share = (humidity - episode["end"]) / span
+        share = (held - episode["end"]) / span
         level = min(top, normal + math.ceil((top - normal) * share - 1e-9))
         level = max(level, min(top, normal + 1))
         return (
             level, level, humidity, name, "humidity",
-            f"Badeværelse RH {name} {humidity:.1f}% · udtørring (top {episode['peak']:.0f}%, slut {episode['end']:.0f}%)",
+            f"Badeværelse RH {name} {held:.1f}% · udtørring (top {episode['peak']:.0f}%, slut {episode['end']:.0f}%)",
         )
+
+    def _held_humidity(self, name: str, humidity: float, now: float) -> float:
+        """Humidity that has held for rh_rise_hold_seconds: the lowest reading in
+        effect during that time. A short spike (someone breathing on the sensor)
+        never lifts it, while a fall shows at once. Rooms without history (the
+        unit's own sensor) and a hold of 0 use the reading as it is."""
+        hold = int(self.config.data.get("rh_rise_hold_seconds", 60) or 0)
+        history = self._room_rh_history.get(name)
+        if hold <= 0 or not history:
+            return humidity
+        start = now - hold
+        lowest = humidity
+        for ts, value in reversed(history):
+            if ts > now:
+                continue
+            lowest = min(lowest, value)
+            if ts <= start:
+                break  # the reading that was in effect when the hold time began
+        return lowest
 
     def _room_air_dries(self, values: dict[str, object]) -> bool:
         temperature = values.get("temperature")
@@ -861,6 +885,7 @@ class ControllerRuntime:
                 "rise_minutes": self.config.data.get("bathroom_rise_minutes"),
                 "night_drying": self.config.data.get("bathroom_night_drying"),
                 "max_minutes": self.config.data.get("bathroom_max_minutes"),
+                "rise_hold_seconds": self.config.data.get("rh_rise_hold_seconds"),
             },
             "bathroom_status": self._bathroom_status(rooms),
         }
