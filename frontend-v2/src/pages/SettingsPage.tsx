@@ -49,6 +49,7 @@ export const CONTROLLER_KEYS = [
   "fireplace_afterrun_minutes", "fireplace_max_hours", "onewire_roles",
   "pm25_enabled", "pm25_setpoint", "pm25_step", "pm25_hysteresis", "pm25_max_level", "pm25_ignored_rooms",
   "bathroom_rise_percent", "bathroom_rise_minutes", "bathroom_night_drying", "bathroom_max_minutes", "bathroom_rooms",
+  "rh_rise_hold_seconds",
 ] as const;
 
 const T = {
@@ -157,7 +158,8 @@ function BathroomCards({ lang, form, controller, set, maxLevel }: { lang: Lang; 
       <div className="settings-grid">
         <label>{da ? "Fugten stiger med" : "Humidity rises by"}<input type="number" min="3" max="20" step="0.5" value={n(form.bathroom_rise_percent, 7)} onChange={e => set("bathroom_rise_percent", Number(e.target.value))}/><span>%-point</span></label>
         <label>{da ? "på højst" : "within"}<input type="number" min="3" max="30" value={n(form.bathroom_rise_minutes, 10)} onChange={e => set("bathroom_rise_minutes", Number(e.target.value))}/><span>min</span></label>
-        <Help>{da ? "Stiger fugten så hurtigt, regnes det som et bad, og udtørringen starter med det samme, også selvom fugten stadig er under grænsen. Lavere tal giver hurtigere reaktion, men kan også reagere på madlavning." : "If humidity rises this fast it counts as a shower and drying starts at once, even if humidity is still below the limit. Lower numbers react faster but may also react to cooking."}</Help>
+        <Help>{da ? "Stiger fugten så hurtigt, regnes det som et bad, og udtørringen starter, også selvom fugten stadig er under grænsen. Lavere tal giver hurtigere reaktion, men kan også reagere på madlavning." : "If humidity rises this fast it counts as a shower and drying starts, even if humidity is still below the limit. Lower numbers react faster but may also react to cooking."}</Help>
+        <label>{da ? "Fugten skal holde i" : "Humidity must hold for"}<input type="number" min="0" max="600" step="10" value={n(form.rh_rise_hold_seconds, 60)} onChange={e => set("rh_rise_hold_seconds", Number(e.target.value))}/><span>s</span><Help>{da ? "Gælder al fugtstyring i alle rum: en højere fugt skal holde så længe, før den skruer op. Et pust på en rumføler varer 10–30 sekunder, et bad mange minutter. Falder fugten, reagerer den med det samme. 0 = reager på hver måling." : "Applies to all humidity control in every room: higher humidity must hold this long before it raises the level. A breath on a room sensor lasts 10–30 seconds, a shower many minutes. Falling humidity counts at once. 0 = react to every reading."}</Help></label>
         <label className="check-row"><input type="checkbox" checked={form.bathroom_night_drying !== false} onChange={e => set("bathroom_night_drying", e.target.checked)}/> {da ? "Tør også ud om natten" : "Also dry at night"}</label>
         <Help>{da ? "Slået til må udtørringen køre med fuld kraft om natten, uanset natsænkningen, og trapper ned af sig selv. Slået fra holder natsænkningen ventilationen nede, også efter et bad." : "On, drying may run at full strength at night regardless of night reduction and steps down by itself. Off, night reduction keeps ventilation down, even after a shower."}</Help>
       </div>

@@ -186,6 +186,7 @@ class ControllerRuntimeTests(unittest.TestCase):
             "bathroom_rh_setpoint": 65,
             "bathroom_rh_hysteresis": 5,
             "bathroom_max_level": 4,
+            "rh_rise_hold_seconds": 0,  # about the limit and cap; the hold is tested on its own
         })
         # A bathroom can be humid without immediately forcing full boost.
         self.assertLessEqual(self.decision(runtime, {"Bath": {"humidity": 58}}), 4)
@@ -194,6 +195,7 @@ class ControllerRuntimeTests(unittest.TestCase):
         runtime = self.make_runtime()
         runtime.config.configure({"bathroom_max_level": 4})
         runtime._room_rh_history["Bath"].append((time.time() - 300, 48.0))
+        runtime._room_rh_history["Bath"].append((time.time() - 90, 58.0))   # and it has held
         self.assertEqual(self.decision(runtime, {"Bath": {"humidity": 58}}), 4)
         self.assertEqual(runtime.smart_controlling_metric, "humidity")
 

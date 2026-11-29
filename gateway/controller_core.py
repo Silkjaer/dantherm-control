@@ -252,6 +252,10 @@ class ControllerState:
         # starts drying before the limit is reached.
         "bathroom_rise_percent": 7.0,
         "bathroom_rise_minutes": 10,
+        # Humidity must hold this long before it may raise the level. A breath
+        # on a room sensor lasts 10-30 s; a shower keeps the humidity up for many
+        # minutes. Falling humidity counts at once. 0 = react to every reading.
+        "rh_rise_hold_seconds": 60,
         # Drying may continue at night (the night level does not cap it).
         "bathroom_night_drying": True,
         # Safety if a sensor sticks high: stop drying after this many minutes (0 = no limit).
@@ -665,6 +669,7 @@ class ControllerState:
         ("afterheat_room_step_minutes", 2, 60), ("fireplace_afterrun_minutes", 0, 120),
         ("fireplace_max_hours", 1, 24), ("dry_max_level", 1, None), ("pm25_max_level", 1, None),
         ("bathroom_rise_minutes", 3, 30), ("bathroom_max_minutes", 0, 720),
+        ("rh_rise_hold_seconds", 0, 600),
     )
 
     @staticmethod
@@ -1224,7 +1229,7 @@ class ControllerState:
         "onewire_roles", "pm25_enabled", "pm25_setpoint", "pm25_step", "pm25_hysteresis",
         "pm25_max_level", "pm25_ignored_rooms",
         "bathroom_rise_percent", "bathroom_rise_minutes", "bathroom_night_drying",
-        "bathroom_max_minutes", "bathroom_rooms",
+        "bathroom_max_minutes", "bathroom_rooms", "rh_rise_hold_seconds",
     )
     ADVANCED_LABELS = {
         "house_area_m2": "Boligareal", "ceiling_height_m": "Loftshøjde",
@@ -1244,6 +1249,7 @@ class ControllerState:
         "pm25_max_level": "Maks. trin ved PM2.5",
         "bathroom_rise_percent": "Fugtstigning ved bad", "bathroom_rise_minutes": "Tid for fugtstigning",
         "bathroom_max_minutes": "Maks. udtørringstid",
+        "rh_rise_hold_seconds": "Fugt skal holde i",
     }
 
     def _configure_six_steps(self, patch: dict[str, object]) -> None:

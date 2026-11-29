@@ -36,6 +36,7 @@ def test_starts_at_top_and_steps_down_as_rh_falls(tmp_path):
     t = 1_000_000.0
     assert _level(runtime, 70, t) == 4          # over the limit: straight to step 4
     assert _level(runtime, 80, t + 60) == 4     # still rising: stays at the top
+    assert _level(runtime, 80, t + 120) == 4    # 80 % has held for a minute: the new peak
     assert _level(runtime, 70, t + 600) == 3    # halfway down from the 80 % peak
     assert _level(runtime, 62, t + 900) == 3    # nearly dry: one step above normal
     assert _level(runtime, 59, t + 1200) == 2   # below 60 % (65 - 5): episode over
@@ -46,7 +47,8 @@ def test_shower_rise_starts_drying_before_the_limit(tmp_path):
     runtime = _runtime(tmp_path)
     t = 2_000_000.0
     assert _level(runtime, 55, t) == 2
-    assert _level(runtime, 63, t + 300) == 4    # +8 %-points in 5 minutes
+    assert _level(runtime, 63, t + 300) == 2    # +8 %-points in 5 minutes, not held yet
+    assert _level(runtime, 63, t + 360) == 4    # held for a minute: drying starts
     assert _level(runtime, 57, t + 1500) == 2   # back near where the rise started
 
 
